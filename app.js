@@ -1,5 +1,6 @@
-import { calibrate, createDetector, project, rings, scoreAt } from './detection.js';
-import { createDemo } from './demo.js';
+import { createDetector, project, rings, scoreAt, sectors } from './detection.js?v=2';
+import { aimAtTwenty, scanBoard } from './board-scan.js?v=2';
+import { createDemo } from './demo.js?v=2';
 
 const byId = id => document.getElementById(id);
 const canvas = byId('canvas');
@@ -8,12 +9,6 @@ const raw = document.createElement('canvas');
 const grab = raw.getContext('2d', { willReadFrequently: true });
 const video = byId('video');
 const histories = { camera: [], demo: [] };
-const calibrationLabels = [
-  'Nahoře uprostřed výseku 20',
-  'Vpravo uprostřed výseku 6',
-  'Dole uprostřed výseku 3',
-  'Vlevo uprostřed výseku 11',
-];
 const noScore = { label: 'Mimo / odraz', points: 0 };
 
 let state = 'idle';
@@ -21,7 +16,10 @@ let mode = 'camera';
 let stream = null;
 let demo = null;
 let calibration = null;
-let points = [];
+let scannedBoard = null;
+let previousScan = null;
+let scanDeadline = 0;
+let nextBoardScan = 0;
 let inputToken = 0;
 let baselineDetector = null;
 let previousPoint = null;
@@ -39,7 +37,7 @@ function feedback(title, description) {
 
 function updateControls() {
   const running = Boolean(stream || demo);
-  const canPick = state === 'calibrating' || state === 'review';
+  const canPick = state === 'orienting' || state === 'review';
   const watching = state === 'armed' || state === 'arming';
   byId('mode').textContent = demo ? 'Ukázka bez kamery' : stream ? 'Zadní kamera' : 'Kamera vypnutá';
   byId('placeholder').hidden = running && raw.width >= 2;
@@ -49,7 +47,7 @@ function updateControls() {
   byId('start').hidden = running || state === 'starting';
   byId('demo').hidden = running || state === 'starting';
   byId('calibrate').hidden = !stream || !['setup', 'ready'].includes(state);
-  byId('calibrate').textContent = calibration ? 'Znovu zaměřit' : 'Zaměřit terč';
+  byId('calibrate').textContent = calibration ? 'Skenovat znovu' : 'Skenovat terč';
   byId('camera-settings').hidden = !stream || !['setup', 'ready'].includes(state);
   byId('arm').hidden = state !== 'ready';
   byId('arm').disabled = Boolean(demo && demo.count >= 3);
@@ -57,8 +55,7 @@ function updateControls() {
   byId('remove-demo').hidden = !demo || state !== 'ready';
   byId('evaluate').hidden = state !== 'armed' || Boolean(demo && !byId('throw-demo').disabled);
   byId('miss').hidden = state !== 'armed' && state !== 'review';
-  byId('back-point').hidden = state !== 'calibrating' || !points.length;
-  byId('cancel').hidden = !watching && !['calibrating', 'review', 'starting'].includes(state);
+  byId('cancel').hidden = !watching && !['scanning', 'orienting', 'review', 'starting'].includes(state);
   byId('cancel').textContent = state === 'review' ? 'Zahodit hod' : 'Zrušit';
   byId('stop').hidden = !running;
   byId('stop').textContent = demo ? 'Ukončit ukázku' : 'Ukončit kameru';
@@ -91,15 +88,17 @@ function drawInput() {
   const w = demo ? input.width : input.videoWidth;
   const h = demo ? input.height : input.videoHeight;
   if (!w || !h || (!demo && video.readyState < 2)) return false;
-  const scale = Math.min(1, 960 / Math.max(w, h));
+  const scale = Math.min(1, 1280 / Math.max(w, h));
   const width = Math.round(w * scale);
   const height = Math.round(h * scale);
   if (width !== raw.width || height !== raw.height) {
-    const hadCalibration = Boolean(calibration);
+    const hadCalibration = Boolean(calibration || scannedBoard);
+    previousScan = null;
     canvas.width = raw.width = width;
     canvas.height = raw.height = height;
     if (hadCalibration) {
       calibration = null;
+      scannedBoard = null;
       baselineDetector = null;
       state = 'setup';
       feedback('Znovu zaměř terč', 'Rozměry obrazu se změnily. Upevni telefon a nech ho ve stejné poloze.');
@@ -134,23 +133,44 @@ function drawMarker({ x, y }, color, label) {
 
 function paint() {
   view.drawImage(raw, 0, 0);
-  if (state === 'calibrating') {
-    points.forEach((point, index) => drawMarker(point, '#c3f276', ['20', '6', '3', '11'][index]));
-  }
-  if (calibration && (state === 'ready' || state === 'review')) {
+  const board = state === 'orienting' ? scannedBoard : calibration;
+  if (board && ['orienting', 'ready', 'review'].includes(state)) {
     view.save();
     view.strokeStyle = state === 'review' ? 'rgba(255,255,255,.32)' : 'rgba(195,242,118,.72)';
     view.lineWidth = 1.5;
     view.setLineDash([6, 5]);
-    for (const radius of state === 'review' ? rings : [170]) {
+    for (const radius of [rings[1], rings[2], rings[3], rings[4], rings[5]]) {
       view.beginPath();
       for (let i = 0; i <= 96; i++) {
         const angle = i * Math.PI / 48;
-        const p = project(calibration.toImage, Math.cos(angle) * radius, Math.sin(angle) * radius);
+        const p = project(board.toImage, Math.cos(angle) * radius, Math.sin(angle) * radius);
         if (i === 0) view.moveTo(p.x, p.y);
         else view.lineTo(p.x, p.y);
       }
       view.stroke();
+    }
+    if (board.oriented && state === 'ready') {
+      view.setLineDash([]);
+      view.font = 'bold ' + Math.max(12, Math.round(board.radius * .075)) + 'px system-ui, sans-serif';
+      view.textBaseline = 'middle';
+      view.textAlign = 'center';
+      for (let i = 0; i < sectors.length; i++) {
+        const angle = i * Math.PI / 10;
+        const boundary = angle + Math.PI / 20;
+        const inner = project(board.toImage, Math.sin(boundary) * rings[1], -Math.cos(boundary) * rings[1]);
+        const edge = project(board.toImage, Math.sin(boundary) * rings[5], -Math.cos(boundary) * rings[5]);
+        view.strokeStyle = 'rgba(255,255,255,.25)';
+        view.beginPath();
+        view.moveTo(inner.x, inner.y);
+        view.lineTo(edge.x, edge.y);
+        view.stroke();
+        const label = project(board.toImage, Math.sin(angle) * 146, -Math.cos(angle) * 146);
+        view.lineWidth = 3.5;
+        view.strokeStyle = '#141d16';
+        view.fillStyle = '#c3f276';
+        view.strokeText(sectors[i], label.x, label.y);
+        view.fillText(sectors[i], label.x, label.y);
+      }
     }
     view.restore();
   }
@@ -191,6 +211,8 @@ function stop(message, detail) {
   raw.width = 1;
   raw.height = 1;
   calibration = null;
+  scannedBoard = null;
+  previousScan = null;
   baselineDetector = null;
   previousPoint = null;
   review = null;
@@ -229,8 +251,7 @@ async function startCamera() {
     if (token !== inputToken) return;
     state = 'setup';
     drawInput();
-    feedback('Upevni telefon a zaměř terč', 'Vyber, ze které strany je telefon. Celý vnější dvojitý prstenec musí být v záběru.');
-    updateControls();
+    startBoardScan();
     void keepScreenOn();
   } catch (error) {
     if (token !== inputToken) return;
@@ -243,6 +264,8 @@ async function startCamera() {
 
 function ready(title, hint) {
   state = calibration ? 'ready' : 'setup';
+  scannedBoard = null;
+  previousScan = null;
   baselineDetector = null;
   review = null;
   keyboardPoint = null;
@@ -261,37 +284,52 @@ function startDemo() {
   updateHistory();
 }
 
-function calibrationPrompt() {
-  feedback('Zaměření ' + (points.length + 1) + ' ze 4', calibrationLabels[points.length] + '. Klepni na vnější drátek dvojitého prstence.');
+function startBoardScan() {
+  state = 'scanning';
+  calibration = null;
+  scannedBoard = null;
+  previousScan = null;
+  keyboardPoint = null;
+  nextBoardScan = performance.now() + 450;
+  scanDeadline = nextBoardScan + 5700;
+  feedback('Skenuji terč', 'Nech telefon v klidu. V záběru musí být střed i celý vnější červený a zelený prstenec.');
   updateControls();
-  paint();
 }
 
-function startCalibration() {
-  if (!drawInput()) return;
-  state = 'calibrating';
-  points = [];
-  keyboardPoint = null;
-  calibrationPrompt();
+function scanLiveBoard(now) {
+  if (now < nextBoardScan) return;
+  nextBoardScan = now + 380;
+  const found = scanBoard(frame());
+  if (found && previousScan) {
+    const same = [0, Math.PI / 2, Math.PI, Math.PI * 1.5].every(angle => {
+      const x = Math.cos(angle) * rings[5], y = Math.sin(angle) * rings[5];
+      const a = project(found.toImage, x, y), b = project(previousScan.toImage, x, y);
+      return Math.hypot(a.x - b.x, a.y - b.y) <= Math.max(4, found.radius * .023);
+    });
+    if (same) {
+      scannedBoard = found;
+      state = 'orienting';
+      feedback('Terč nalezen. Označ 20', 'Klepni doprostřed širokého vnějšího pole přímo pod číslem 20.');
+      updateControls();
+      return;
+    }
+  }
+  previousScan = found;
+  if (now >= scanDeadline) {
+    ready('Terč se nepodařilo zaměřit', 'Přibliž celý bodovaný kruh do záběru, zkrať šikmý úhel nebo přidej světlo. Pak stiskni Skenovat terč.');
+  }
 }
 
 function mark(point) {
-  if (state === 'calibrating') {
-    points.push(point);
-    if (points.length < 4) {
-      calibrationPrompt();
+  if (state === 'orienting') {
+    const oriented = aimAtTwenty(scannedBoard, point);
+    if (!oriented) {
+      feedback('Klepni doprostřed pole 20', 'Vyber tmavé pole přímo pod číslem 20, mezi vnitřním a vnějším prstencem.');
       return;
     }
-    const measured = calibrate(points, raw.width, raw.height);
-    if (!measured) {
-      points = [];
-      feedback('Zaměření se nepovedlo', 'Zkus body znovu. Začni nahoře uprostřed pole 20 a pokračuj doprava. Terč musí být celý vidět a dostatečně blízko.');
-      updateControls();
-      paint();
-      return;
-    }
-    calibration = measured;
-    ready();
+    calibration = oriented;
+    ready('Terč je zaměřený', 'Čísla v obraze by měla sedět s terčem. Před hodem stiskni Připravit hod.');
+    paint();
   } else if (state === 'review') {
     review.point = point;
     review.manual = true;
@@ -332,6 +370,8 @@ function renderReview() {
     feedback(review.manual ? 'Upravený zásah' : 'Zkontroluj navržený zásah',
       review.score.nearWire
         ? 'Značka je u drátku. Zkontroluj, na které straně se šipka skutečně zapíchla.'
+        : !review.manual && review.uncertain
+          ? 'Poloha hrotu je nejistá. Ověř ji na snímku nebo značku přesuň klepnutím.'
         : 'Klepnutím do obrazu můžeš značku přesunout přímo na hrot.');
     byId('result-label').textContent = review.score.label;
     byId('result-points').textContent = review.score.points;
@@ -368,10 +408,11 @@ function record(score) {
 
 function tick(now) {
   requestAnimationFrame(tick);
-  if (!(stream || demo) || ['calibrating', 'review', 'starting'].includes(state) || now - lastDraw < 90) return;
+  if (!(stream || demo) || ['orienting', 'review', 'starting'].includes(state) || now - lastDraw < 90) return;
   lastDraw = now;
   if (!drawInput()) return;
-  if (state === 'arming' && now >= readyAt) arm();
+  if (state === 'scanning') scanLiveBoard(now);
+  else if (state === 'arming' && now >= readyAt) arm();
   else if (state === 'armed') watch(now);
   paint();
 }
@@ -383,7 +424,7 @@ canvas.addEventListener('click', event => {
     y: (event.clientY - rect.top) * canvas.height / rect.height });
 });
 canvas.addEventListener('keydown', event => {
-  if (state !== 'calibrating' && state !== 'review') return;
+  if (state !== 'orienting' && state !== 'review') return;
   const directions = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
   if (event.key === 'Enter' && keyboardPoint) {
     event.preventDefault();
@@ -403,7 +444,7 @@ canvas.addEventListener('keydown', event => {
 byId('start').addEventListener('click', startCamera);
 byId('demo').addEventListener('click', startDemo);
 byId('stop').addEventListener('click', () => stop());
-byId('calibrate').addEventListener('click', startCalibration);
+byId('calibrate').addEventListener('click', startBoardScan);
 byId('arm').addEventListener('click', prepareThrow);
 byId('throw-demo').addEventListener('click', () => {
   demo.throwDart();
@@ -413,10 +454,6 @@ byId('throw-demo').addEventListener('click', () => {
 byId('remove-demo').addEventListener('click', () => {
   demo.clear();
   ready();
-});
-byId('back-point').addEventListener('click', () => {
-  points.pop();
-  calibrationPrompt();
 });
 byId('cancel').addEventListener('click', () => {
   if (state === 'starting') stop();

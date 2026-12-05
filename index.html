@@ -7,7 +7,7 @@
   <meta name="description" content="Trénink šipek s rozpoznáváním zásahu kamerou telefonu.">
   <title>Na terč · Šipky s kamerou</title>
   <link rel="stylesheet" href="./styles.css">
-  <script type="module" src="./app.js"></script>
+  <script type="module" src="./app.js?v=2"></script>
 </head>
 <body>
   <header class="masthead">
@@ -40,7 +40,7 @@
         <div class="controls">
           <div id="feedback" aria-live="polite">
             <p id="status-title" class="status-title">Začni zapnutím kamery</p>
-            <p id="hint" class="hint">Telefon upevni trochu ze strany, mimo dráhu hodu. Na záběru musí být celý terč.</p>
+            <p id="hint" class="hint">Telefon upevni trochu ze strany, mimo dráhu hodu. Na záběru musí být celý bodovaný kruh.</p>
           </div>
           <div id="result" class="result" hidden>
             <span id="result-label"></span>
@@ -49,6 +49,7 @@
           <div id="camera-settings" class="settings" hidden>
             <label for="side">Telefon je při pohledu na terč</label>
             <select id="side">
+              <option value="auto">Určit automaticky</option>
               <option value="left">Mírně zleva</option>
               <option value="right">Mírně zprava</option>
             </select>
@@ -56,14 +57,13 @@
           <div class="actions">
             <button type="button" class="primary" id="start">Zapnout kameru</button>
             <button type="button" id="demo">Vyzkoušet ukázku</button>
-            <button type="button" class="primary" id="calibrate" hidden>Zaměřit terč</button>
+            <button type="button" class="primary" id="calibrate" hidden>Skenovat terč</button>
             <button type="button" class="primary" id="arm" hidden>Připravit hod</button>
             <button type="button" class="primary" id="throw-demo" hidden>Simulovat hod</button>
             <button type="button" id="remove-demo" hidden>Vyjmout šipky</button>
             <button type="button" id="evaluate" hidden>Vyhodnotit teď</button>
             <button type="button" class="primary" id="accept" hidden>Zapsat body</button>
             <button type="button" id="miss" hidden>Mimo / odraz</button>
-            <button type="button" id="back-point" hidden>Vrátit bod</button>
             <button type="button" id="cancel" hidden>Zrušit</button>
             <button type="button" id="stop" hidden>Ukončit kameru</button>
           </div>
@@ -87,7 +87,8 @@
       <ul>
         <li>Použij klasický terč, pevný držák a rovnoměrné světlo. Terč by měl vyplnit většinu záběru.</li>
         <li>Házej po jedné šipce. Když šipka zakryje jinou, zkontroluj polohu hrotu ručně.</li>
-        <li>Při zaměřování klepej na vnější drátek dvojitého prstence, uprostřed označeného výseku.</li>
+        <li>Při skenování musí být vidět celý vnější dvojitý prstenec. Po výzvě klepni jen doprostřed pole 20.</li>
+        <li>U tmavých hrotů pomůže rovnoměrné světlo a záběr trochu ze strany. Na černém poli může hrot s terčem splývat.</li>
         <li>Po posunutí telefonu znovu zaměř terč. Pro přístup ke kameře otevři stránku přes HTTPS.</li>
       </ul>
       <p>Snímky se zpracovávají v telefonu a nikam se neposílají.</p>

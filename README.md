@@ -1,6 +1,6 @@
 # Na terč · Šipky s kamerou
 
-Prototyp pro domácí trénink na klasickém sisalovém terči. Rozpoznává změnu mezi záběrem před hodem a po něm, navrhne polohu hrotu, přepočítá ji na body a po potvrzení ji přičte k celkovému skóre. Kamera, rozpoznávání i skóre běží přímo v telefonu. Aplikace nepoužívá databázi ani neposílá snímky na hosting.
+Prototyp pro domácí trénink na klasickém sisalovém terči. Sám najde střed, barevné prstence a hranice výsečí, stačí označit pole 20. Porovná záběr před hodem a po něm, navrhne polohu hrotu, přepočítá ji na body a po potvrzení ji přičte k celkovému skóre. Kamera, rozpoznávání i skóre běží přímo v telefonu. Aplikace nepoužívá databázi ani neposílá snímky na hosting.
 
 ## Nahrání na GitHub Pages
 
@@ -12,13 +12,13 @@ Přesný postup je v [nápovědě GitHubu](https://docs.github.com/en/pages/gett
 
 ## První zkouška u terče
 
-1. Upevni telefon trochu ze strany, mimo dráhu hodů, a dobře osviť terč. V aplikaci stiskni **Zapnout kameru** a povol přístup. Terč má vyplnit většinu obrazu, vnější drátek dvojitého prstence musí být celý vidět.
-2. Vyber, jestli je telefon vlevo, nebo vpravo při pohledu na terč. Stiskni **Zaměřit terč**. Postupně klepni na vnější drátek dvojitého prstence uprostřed polí **20, 6, 3 a 11**. Po zaměření by zelená čára měla sedět na vnějším drátku.
+1. Upevni telefon trochu ze strany, mimo dráhu hodů, a dobře osviť terč. V aplikaci stiskni **Zapnout kameru** a povol přístup. Skenování se spustí automaticky. V záběru musí být střed i celý vnější červený a zelený prstenec. Část číselníku může být mimo záběr.
+2. Jakmile aplikace terč najde, klepni doprostřed širokého vnějšího pole přímo pod číslem **20**. Aplikace srovná záběr pořízený ze strany a doplní ostatní čísla podle rozložení klasického terče. Pokud prstence nebo čísla nesedí, zkontroluj záběr a zvol **Skenovat znovu**.
 3. Stiskni **Připravit hod**, počkej na výzvu a hoď **jednu** šipku. Po ustálení obrazu aplikace zkusí zásah najít. Pokud se návrh neobjeví, použij **Vyhodnotit teď**.
 4. Porovnej značku se skutečným hrotem. Klepnutím ji můžeš opravit. Pak stiskni **Zapsat body**, případně použij **Mimo / odraz**. Před další šipkou znovu stiskni **Připravit hod**. Přední šipky můžeš vytáhnout před přípravou dalšího snímku.
 
 Bez kamery funguje **Vyzkoušet ukázku**. Zpracovává kreslený terč stejným rozpoznáváním jako kamera. Ukázka má vlastní skóre.
 
-Prototyp počítá součet potvrzených hodů v aktuální relaci. Přesnost na skutečném terči závisí na světle, úhlu a viditelnosti hrotu. Nejvíc pomůže ověřit, jak často sedí první návrh, a zvlášť zkontrolovat těsné zásahy u drátků, dvojitá a trojitá pole a překryté šipky.
+Prototyp počítá součet potvrzených hodů v aktuální relaci. Přesnost na skutečném terči závisí na světle, úhlu a viditelnosti hrotu. U černé špičky aplikace zkoumá i slabší změny na konci šipky. Pokud špička na černém poli zcela splývá s obrazem nebo je za jinou šipkou, je třeba odhad zkontrolovat. Při prvním testu věnuj pozornost zásahům u drátků, dvojitým a trojitým polím a překrytým šipkám.
 
 Rozměry bodovacích kruhů vycházejí z [pravidel World Darts Federation](https://site.dartswdf.com/wp-content/uploads/2020/05/2018-02-28_WDF_Playing_and_Tournament_Rules_rev20.pdf#page=6).
