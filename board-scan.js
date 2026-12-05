@@ -1,4 +1,4 @@
-import { project, rings } from './detection.js?v=2';
+import { project, rings } from './detection.js?v=3';
 
 const directions = Array.from({ length: 144 }, (_, i) => {
   const angle = 2 * Math.PI * i / 144;
@@ -14,7 +14,7 @@ function median(values) {
   return sorted[Math.floor(sorted.length / 2)];
 }
 
-function leastSquares(rows, columns) {
+export function leastSquares(rows, columns) {
   const matrix = Array.from({ length: columns }, () => Array(columns + 1).fill(0));
   for (const row of rows) {
     for (let i = 0; i < columns; i++) {
@@ -39,7 +39,7 @@ function leastSquares(rows, columns) {
   return matrix.map(row => row[columns]);
 }
 
-function invert([a, b, c, d, e, f, g, h]) {
+export function invert([a, b, c, d, e, f, g, h]) {
   const scale = a * e - b * d;
   if (Math.abs(scale) < 1e-10) return null;
   return [e - f * h, c * h - b, b * f - c * e, f * g - d,

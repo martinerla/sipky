@@ -1,4 +1,4 @@
-import { calibrate, project, rings, sectors } from './detection.js?v=2';
+import { calibrate, project, rings, sectors } from './detection.js?v=3';
 
 export function createDemo() {
   const image = document.createElement('canvas');

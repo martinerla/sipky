@@ -1,6 +1,7 @@
-import { createDetector, project, rings, scoreAt, sectors } from './detection.js?v=2';
-import { aimAtTwenty, scanBoard } from './board-scan.js?v=2';
-import { createDemo } from './demo.js?v=2';
+import { createDetector, project, rings, scoreAt, sectors } from './detection.js?v=3';
+import { aimAtTwenty, scanBoard } from './board-scan.js?v=3';
+import { alignFrame, createBoardTracker, moveCalibration } from './board-motion.js?v=3';
+import { createDemo } from './demo.js?v=3';
 
 const byId = id => document.getElementById(id);
 const canvas = byId('canvas');
@@ -22,6 +23,12 @@ let scanDeadline = 0;
 let nextBoardScan = 0;
 let inputToken = 0;
 let baselineDetector = null;
+let scanCalibration = null;
+let scanTracker = null;
+let shotReference = null;
+let shotTracker = null;
+let alternateView = null;
+let alignmentMisses = 0;
 let previousPoint = null;
 let review = null;
 let keyboardPoint = null;
@@ -100,6 +107,11 @@ function drawInput() {
       calibration = null;
       scannedBoard = null;
       baselineDetector = null;
+      scanCalibration = null;
+      scanTracker = null;
+      shotReference = null;
+      shotTracker = null;
+      alternateView = null;
       state = 'setup';
       feedback('Znovu zaměř terč', 'Rozměry obrazu se změnily. Upevni telefon a nech ho ve stejné poloze.');
     }
@@ -133,7 +145,7 @@ function drawMarker({ x, y }, color, label) {
 
 function paint() {
   view.drawImage(raw, 0, 0);
-  const board = state === 'orienting' ? scannedBoard : calibration;
+  const board = state === 'orienting' ? scannedBoard : review?.calibration ?? calibration;
   if (board && ['orienting', 'ready', 'review'].includes(state)) {
     view.save();
     view.strokeStyle = state === 'review' ? 'rgba(255,255,255,.32)' : 'rgba(195,242,118,.72)';
@@ -214,6 +226,12 @@ function stop(message, detail) {
   scannedBoard = null;
   previousScan = null;
   baselineDetector = null;
+  scanCalibration = null;
+  scanTracker = null;
+  shotReference = null;
+  shotTracker = null;
+  alternateView = null;
+  alignmentMisses = 0;
   previousPoint = null;
   review = null;
   keyboardPoint = null;
@@ -267,6 +285,10 @@ function ready(title, hint) {
   scannedBoard = null;
   previousScan = null;
   baselineDetector = null;
+  shotReference = null;
+  shotTracker = null;
+  alternateView = null;
+  alignmentMisses = 0;
   review = null;
   keyboardPoint = null;
   previousPoint = null;
@@ -287,6 +309,8 @@ function startDemo() {
 function startBoardScan() {
   state = 'scanning';
   calibration = null;
+  scanCalibration = null;
+  scanTracker = null;
   scannedBoard = null;
   previousScan = null;
   keyboardPoint = null;
@@ -328,6 +352,8 @@ function mark(point) {
       return;
     }
     calibration = oriented;
+    scanCalibration = oriented;
+    scanTracker = createBoardTracker(frame(), oriented);
     ready('Terč je zaměřený', 'Čísla v obraze by měla sedět s terčem. Před hodem stiskni Připravit hod.');
     paint();
   } else if (state === 'review') {
@@ -350,8 +376,19 @@ function frame() {
 }
 
 function arm() {
-  baselineDetector = createDetector(frame(), calibration, demo ? 'left' : byId('side').value);
+  shotReference = frame();
+  if (!demo) {
+    const placement = scanTracker?.(shotReference);
+    if (!placement) {
+      resetMovedCamera();
+      return;
+    }
+    calibration = moveCalibration(scanCalibration, placement);
+    shotTracker = createBoardTracker(shotReference, calibration);
+  }
+  baselineDetector = createDetector(shotReference, calibration, demo ? 'left' : byId('side').value);
   previousPoint = null;
+  alignmentMisses = 0;
   byId('throw-demo').disabled = false;
   state = 'armed';
   feedback('Teď hoď jednu šipku', demo
@@ -362,10 +399,11 @@ function arm() {
 
 function renderReview() {
   if (!review.point) {
-    feedback('Hrot se nepodařilo rozpoznat', 'Klepni do snímku přesně tam, kde je šipka zapíchnutá. Pokud se nezapíchla, zvol Mimo / odraz.');
+    feedback(review.multiple ? 'Vidím více změn v obraze' : 'Hrot se nepodařilo rozpoznat',
+      'Klepni přímo na hrot šipky, kterou chceš započítat. Příště hoď vždy jen jednu šipku na připravený záběr.');
   } else {
     const p = review.point;
-    review.score = scoreAt(project(calibration.toBoard, p.x, p.y));
+    review.score = scoreAt(project(review.calibration.toBoard, p.x, p.y));
     review.warn = review.score.nearWire || (!review.manual && review.uncertain);
     feedback(review.manual ? 'Upravený zásah' : 'Zkontroluj navržený zásah',
       review.score.nearWire
@@ -381,21 +419,73 @@ function renderReview() {
   paint();
 }
 
-function startReview(candidate) {
+function startReview({ candidate, board, multiple }) {
   state = 'review';
-  review = { point: candidate?.point, uncertain: candidate?.uncertain, manual: false };
+  review = { point: candidate?.point, uncertain: candidate?.uncertain, calibration: board, multiple, manual: false };
   renderReview();
+}
+
+function resetMovedCamera() {
+  calibration = null;
+  scanCalibration = null;
+  scanTracker = null;
+  ready('Terč se posunul v obraze', 'Zkontroluj, že je celý terč v záběru, zafixuj telefon a zvol Skenovat terč.');
+}
+
+function compareInCameraPixels(current, board, transform) {
+  const sameView = alternateView && [[0, 0], [120, -120], [-120, 120]].every(([x, y]) => {
+    const ref = project(calibration.toImage, x, y);
+    const a = project(alternateView.toFrame, ref.x, ref.y);
+    const b = project(transform.toFrame, ref.x, ref.y);
+    return Math.hypot(a.x - b.x, a.y - b.y) <= .34;
+  });
+  if (!sameView) {
+    // Resampling a dark tip can make it vanish. If necessary, move the empty
+    // reference into the current view instead and keep the hit pixels untouched.
+    const warped = alignFrame(shotReference, current, { ...transform, toFrame: transform.toReference });
+    alternateView = { toFrame: transform.toFrame, detector: createDetector(warped, board, byId('side').value) };
+  }
+  const found = alternateView.detector({ ...current, registrationError: transform.error }, true) ?? [];
+  return found.filter(c => c.rank >= .7 * Math.pow(board.radius, 1.5));
+}
+
+function compareShot(allowScan) {
+  const current = frame();
+  if (demo) return { candidate: baselineDetector(current), board: calibration };
+  const transform = shotTracker(current, allowScan);
+  if (!transform) return null;
+  const board = moveCalibration(calibration, transform);
+  const aligned = alignFrame(current, shotReference, transform);
+  let candidates = baselineDetector(aligned, true) ?? [];
+  const inCameraPixels = !candidates.length && transform.movement > .22;
+  if (inCameraPixels) candidates = compareInCameraPixels(current, board, transform);
+  const [candidate, second] = candidates;
+  if (!candidate) return { board };
+  const multiple = second && second.rank >= candidate.rank * .67
+    && Math.hypot(candidate.point.x - second.point.x, candidate.point.y - second.point.y) > calibration.radius * .16;
+  if (multiple) return { board, multiple: true };
+  if (inCameraPixels) return { board, candidate };
+  return { board, candidate: { ...candidate, point: project(transform.toFrame, candidate.point.x, candidate.point.y) } };
 }
 
 function watch(now) {
   if (now - lastScan < 240) return;
   lastScan = now;
-  const candidate = baselineDetector(frame());
-  if (candidate && previousPoint
-    && Math.hypot(candidate.point.x - previousPoint.x, candidate.point.y - previousPoint.y) < Math.max(5, calibration.radius * .045)) {
-    startReview(candidate);
+  const compared = compareShot(alignmentMisses >= 2);
+  if (!compared) {
+    previousPoint = null;
+    if (++alignmentMisses >= 7) resetMovedCamera();
+    return;
   }
-  previousPoint = candidate?.point ?? null;
+  alignmentMisses = 0;
+  const { candidate, board, multiple } = compared;
+  const position = candidate && project(board.toBoard, candidate.point.x, candidate.point.y);
+  const sameHit = position && previousPoint?.position
+    && Math.hypot(position.x - previousPoint.position.x, position.y - previousPoint.position.y) < 5;
+  if (sameHit || (multiple && previousPoint?.multiple)) {
+    startReview(compared);
+  }
+  previousPoint = { position, multiple };
 }
 
 function record(score) {
@@ -460,10 +550,16 @@ byId('cancel').addEventListener('click', () => {
   else ready();
 });
 byId('evaluate').addEventListener('click', () => {
-  if (state === 'armed' && drawInput() && state === 'armed') startReview(baselineDetector(frame()));
+  if (state !== 'armed' || !drawInput() || state !== 'armed') return;
+  const compared = compareShot(true);
+  if (compared) startReview(compared);
+  else resetMovedCamera();
 });
 byId('accept').addEventListener('click', () => {
-  if (review?.score) record(review.score);
+  if (review?.score) {
+    calibration = review.calibration;
+    record(review.score);
+  }
 });
 byId('miss').addEventListener('click', () => record(noScore));
 byId('undo').addEventListener('click', () => {

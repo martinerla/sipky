@@ -19,6 +19,6 @@ Přesný postup je v [nápovědě GitHubu](https://docs.github.com/en/pages/gett
 
 Bez kamery funguje **Vyzkoušet ukázku**. Zpracovává kreslený terč stejným rozpoznáváním jako kamera. Ukázka má vlastní skóre.
 
-Prototyp počítá součet potvrzených hodů v aktuální relaci. Přesnost na skutečném terči závisí na světle, úhlu a viditelnosti hrotu. U černé špičky aplikace zkoumá i slabší změny na konci šipky. Pokud špička na černém poli zcela splývá s obrazem nebo je za jinou šipkou, je třeba odhad zkontrolovat. Při prvním testu věnuj pozornost zásahům u drátků, dvojitým a trojitým polím a překrytým šipkám.
+Prototyp počítá součet potvrzených hodů v aktuální relaci. Při menším pohybu kamery zkusí srovnat oba záběry podle drátků a dalších detailů. Pokud srovnání nedokáže ověřit, výsledek nepřiřadí a požádá o nové zaměření. U černé špičky aplikace sleduje osu šipky a porovnává špičku s okolním stínem. Pevný držák, rovnoměrné světlo a vždy jedna šipka mezi záběry zlepšují přesnost. Pokud hrot splývá s černým polem nebo se schovává za jinou šipkou, zkontroluj návrh před potvrzením.
 
 Rozměry bodovacích kruhů vycházejí z [pravidel World Darts Federation](https://site.dartswdf.com/wp-content/uploads/2020/05/2018-02-28_WDF_Playing_and_Tournament_Rules_rev20.pdf#page=6).

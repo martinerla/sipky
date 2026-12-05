@@ -79,24 +79,40 @@ export function scoreAt({ x, y }) {
 export function createDetector({ width, height, data: before }, calibration, cameraSide) {
   const size = width * height;
   const active = [];
-  const lightSamples = [];
+  const inside = new Uint8Array(size);
+  const spacing = Math.max(48, Math.round(calibration.radius * .46));
+  const columns = Math.ceil(width / spacing) + 1;
+  const rows = Math.ceil(height / spacing) + 1;
+  const lightSamples = Array.from({ length: columns * rows }, () => []);
+  const allSamples = [];
+  let boardArea = 0;
   // Detect around the entire board, including a flight that extends past the outer wire.
   for (let y = 2; y < height - 2; y++) {
     for (let x = 2; x < width - 2; x++) {
       const board = project(calibration.toBoard, x, y);
-      if (board.x ** 2 + board.y ** 2 > 235 ** 2) continue;
+      const radiusSquared = board.x ** 2 + board.y ** 2;
+      if (radiusSquared > 222 ** 2) continue;
       const pixel = y * width + x;
       active.push(pixel);
-      if (x % 17 === 0 && y % 17 === 0) lightSamples.push(pixel * 4);
+      if (radiusSquared <= 172 ** 2) {
+        boardArea++;
+        inside[pixel] = 1;
+      }
+      if (x % 13 === 0 && y % 13 === 0 && inside[pixel]) {
+        const cell = Math.round(y / spacing) * columns + Math.round(x / spacing);
+        lightSamples[cell].push(pixel * 4);
+        allSamples.push(pixel * 4);
+      }
     }
   }
   const strength = new Uint8Array(size);
   const contrast = new Uint8Array(size);
-  const darkening = new Uint8Array(size);
+  const luminance = new Int16Array(size);
   const grown = new Uint8Array(size);
   const queue = new Int32Array(size);
   const gap = Math.max(1, Math.min(3, Math.round(calibration.radius / 130)));
   const neighbors = [-width - 1, -width, -width + 1, -1, 1, width - 1, width, width + 1];
+  const edges = [-4, 4, -4 * width, 4 * width];
   const minChange = Math.max(14, Math.round(calibration.radius * 0.1));
   const perspective = { x: -calibration.toImage[6], y: -calibration.toImage[7] };
   const tilt = Math.hypot(perspective.x, perspective.y);
@@ -113,7 +129,7 @@ export function createDetector({ width, height, data: before }, calibration, cam
   function refineTip(tip, alongSign, length, points, centre, axis) {
     // Fit the first half of the shaft separately, so a wide flight does not pull the tip sideways.
     const bins = Array.from({ length: 5 }, () => []);
-    const span = length * .46;
+    const span = length * .48;
     for (const point of points) {
       const offset = (point.along - tip.along) * alongSign;
       if (offset >= 0 && offset < span) bins[Math.floor(offset / span * bins.length)].push(point);
@@ -132,34 +148,56 @@ export function createDetector({ width, height, data: before }, calibration, cam
     const usable = samples.length >= 3 && Math.abs(slope) < .24 && Math.abs(fitted - tip.across) < 3.5;
     const origin = usable ? fitted : tip.across;
     const drift = usable ? slope : 0;
-    function at(out, lateral = 0) {
+    function at(out, lateral = 0, slopeAdjustment = 0) {
       const along = tip.along - alongSign * out;
-      const across = origin - drift * out + lateral;
+      const across = origin - (drift + slopeAdjustment) * out + lateral;
       return { x: centre.x + along * axis.x - across * axis.y, y: centre.y + along * axis.y + across * axis.x };
     }
-    function sample(out, lateral) {
-      const p = at(out, lateral);
+    function sample(out, lateral, adjustment) {
+      const p = at(out, lateral, adjustment);
       const i = pixelAt(p.x, p.y);
-      return { contrast: contrast[i] ?? 0, darkening: darkening[i] ?? 0 };
+      return { contrast: contrast[i] ?? 0, luma: luminance[i] ?? 0 };
     }
-    // Look for a thin, contiguous change past the strongly detected shaft. A black point
-    // can be visible here at a lower contrast than was needed to identify the whole dart.
-    const limit = Math.min(20, calibration.radius * .085, length * .22);
-    let end = 0, last = 0, hits = 0, lowContrast = false;
-    for (let out = 1; out <= limit; out++) {
-      const background = Math.max(sample(out, -3).contrast, sample(out, 3).contrast);
-      const core = [-1, 0, 1].map(side => sample(out, side))
-        .sort((a, b) => b.contrast - a.contrast)[0];
-      if (core.contrast >= Math.max(12, background + 8) && (core.darkening >= 7 || core.contrast >= 25)) {
-        hits++;
-        last = out;
-        if (hits >= 2) {
-          end = out;
-          lowContrast ||= core.contrast < 29;
+    // Trace a thin change from the shaft toward the point. Compare it to both sides
+    // so the wider shadow is not mistaken for the point on a dark sector.
+    const surface = [];
+    for (const out of [2, 5, 8]) {
+      for (const lateral of [-3, 0, 3]) {
+        const p = at(out, lateral);
+        const index = pixelAt(p.x, p.y) * 4;
+        if (index >= 0) surface.push(.25 * before[index] + .65 * before[index + 1] + .1 * before[index + 2]);
+      }
+    }
+    surface.sort((a, b) => a - b);
+    const lightSurface = surface[Math.floor(surface.length / 2)] > 113;
+    const limit = Math.floor(Math.min(lightSurface ? 10 : 46, calibration.radius * .17, length * .36));
+    let best = { end: 0, offset: 0, adjustment: 0, merit: 0, weak: false };
+    for (const adjustment of [-.085, -.04, 0, .04, .085]) {
+      for (const offset of [-1.4, 0, 1.4]) {
+        let last = 0, hits = 0, weak = 0, merit = 0;
+        for (let out = 1; out <= limit; out++) {
+          const sides = [-4, -3, 3, 4].map(side => sample(out, offset + side, adjustment));
+          const lumas = sides.map(p => p.luma).sort((a, b) => a - b);
+          const background = (lumas[1] + lumas[2]) / 2;
+          const sideContrast = sides.reduce((sum, p) => sum + p.contrast, 0) / sides.length;
+          const core = [-.75, 0, .75].map(side => sample(out, offset + side, adjustment));
+          const evidence = core.map(p => Math.max(Math.abs(p.luma - background), p.contrast - sideContrast))
+            .sort((a, b) => b - a)[0];
+          if (evidence >= (lightSurface ? 12 : 5.5) && core.some(p => p.contrast >= (lightSurface ? 18 : 8))) {
+            hits++;
+            last = out;
+            if (evidence < 15) weak++;
+            merit += Math.min(evidence, 23) / 10;
+            if (hits >= 3 && hits >= .48 * out) {
+              const score = merit + out * .24 - Math.abs(adjustment) * 7 - Math.abs(offset) * .3;
+              if (score > best.merit) best = { end: out, offset, adjustment, merit: score, weak: weak > .35 * hits };
+            }
+          } else if (out - last > (hits > 2 ? 5 : 3)) break;
         }
-      } else if (out - last >= 2) break;
+      }
     }
-    return { point: at(end), lowContrast, reachedLimit: end > 0 && end >= Math.floor(limit) - 1 };
+    return { point: at(best.end, best.offset, best.adjustment), lowContrast: best.weak,
+      reachedLimit: best.end > 0 && best.end >= limit - 1 };
   }
 
   function describe(points) {
@@ -199,6 +237,7 @@ export function createDetector({ width, height, data: before }, calibration, cam
     const length = high - low;
     if (length < calibration.radius * 0.085 || length > calibration.radius * 1.15) return null;
     const density = count / length;
+    if (density < Math.max(1.7, calibration.radius * .008)) return null;
     const span = Math.max(4, length * 0.25);
     function endpoint(along) {
       const edge = sorted.filter(point => Math.abs(point.along - along) <= span);
@@ -221,7 +260,16 @@ export function createDetector({ width, height, data: before }, calibration, cam
     const tip = choice >= 0 ? a : b;
     const refined = refineTip(tip, choice >= 0 ? 1 : -1, length, sorted, { x, y }, { x: ux, y: uy });
     const hit = project(calibration.toBoard, refined.point.x, refined.point.y);
-    if (Math.hypot(hit.x, hit.y) > 198) return null;
+    if (Math.hypot(hit.x, hit.y) > rings[5] + 1.5) return null;
+    // Compare the shape with the geometry we already know. Changes almost entirely
+    // on a painted annulus often belong to the ring itself.
+    const ringNoise = points.filter((p, index) => {
+      if (index % 7) return false;
+      const q = project(calibration.toBoard, p.x, p.y);
+      const radius = Math.hypot(q.x, q.y);
+      return (radius > 94 && radius < 112) || (radius > 156 && radius < 177);
+    }).length * 7 / count;
+    if (ringNoise > .72 && length > .21 * calibration.radius) return null;
     const nearest = sorted.filter(p => Math.abs(p.along - tip.along) < Math.max(3, length * .09));
     const weakPoint = nearest.filter(p => p.strong).length < .5 * nearest.length;
     return {
@@ -233,40 +281,69 @@ export function createDetector({ width, height, data: before }, calibration, cam
     };
   }
 
-  return function detect(frame) {
+  return function detect(frame, all = false) {
     if (frame.width !== width || frame.height !== height) return null;
     const after = frame.data;
-    // Remove small global exposure/white-balance jumps from comparing video frames.
-    const shift = [0, 1, 2].map(channel => {
-      const deltas = lightSamples.map(i => after[i + channel] - before[i + channel]).sort((a, b) => a - b);
+    // Fit exposure to many pixels in each part of the board so uneven light does not
+    // turn the rest of the board into a candidate when a phone is moved.
+    function lightShift(samples, channel) {
+      const deltas = samples.map(i => after[i + channel] - before[i + channel]).sort((a, b) => a - b);
       return deltas[Math.floor(deltas.length / 2)] ?? 0;
-    });
+    }
+    const global = [0, 1, 2].map(channel => lightShift(allSamples, channel));
+    const shifts = lightSamples.map(samples => samples.length < 10 ? global : global.map((value, channel) => {
+      return value + Math.max(-18, Math.min(18, lightShift(samples, channel) - value));
+    }));
     strength.fill(0);
     grown.fill(0);
     contrast.fill(0);
-    darkening.fill(0);
+    luminance.fill(0);
     let changed = 0;
+    let boardChanges = 0;
     let weak = 0;
     for (const pixel of active) {
       const i = pixel * 4;
-      const dr = after[i] - before[i] - shift[0];
-      const dg = after[i + 1] - before[i + 1] - shift[1];
-      const db = after[i + 2] - before[i + 2] - shift[2];
-      const change = Math.max(Math.abs(dr), Math.abs(dg), Math.abs(db));
+      const x = pixel % width / spacing, y = Math.floor(pixel / width) / spacing;
+      const fx = x % 1, fy = y % 1;
+      const cell = Math.floor(y) * columns + Math.floor(x);
+      const top = shifts[cell], topRight = shifts[cell + 1];
+      const bottom = shifts[cell + columns], bottomRight = shifts[cell + columns + 1];
+      function correction(channel) {
+        return (top[channel] * (1 - fx) + topRight[channel] * fx) * (1 - fy)
+          + (bottom[channel] * (1 - fx) + bottomRight[channel] * fx) * fy;
+      }
+      const red = after[i] - correction(0), green = after[i + 1] - correction(1), blue = after[i + 2] - correction(2);
+      let dr = red - before[i], dg = green - before[i + 1], db = blue - before[i + 2];
+      let change = Math.max(Math.abs(dr), Math.abs(dg), Math.abs(db));
+      if (frame.registrationError !== undefined && change >= 12) {
+        // A wire can shift by a fraction of a pixel even in a correctly aligned frame.
+        // Try the colors on both sides of the wire before calling it a new object.
+        for (const offset of edges) {
+          const j = i + offset;
+          const vr = before[j] - before[i], vg = before[j + 1] - before[i + 1], vb = before[j + 2] - before[i + 2];
+          if (Math.max(Math.abs(vr), Math.abs(vg), Math.abs(vb)) < 22) continue;
+          const r0 = red - before[i], g0 = green - before[i + 1], b0 = blue - before[i + 2];
+          const step = Math.max(0, Math.min(1, (r0 * vr + g0 * vg + b0 * vb) / (vr * vr + vg * vg + vb * vb)));
+          const rr = r0 - vr * step, gg = g0 - vg * step, bb = b0 - vb * step;
+          const local = Math.max(Math.abs(rr), Math.abs(gg), Math.abs(bb)) + 4;
+          if (local < change) { change = local; dr = rr; dg = gg; db = bb; }
+        }
+      }
       contrast[pixel] = Math.min(255, change);
-      darkening[pixel] = Math.min(255, Math.max(0, -Math.round(.25 * dr + .65 * dg + .1 * db)));
+      luminance[pixel] = Math.round(.25 * dr + .65 * dg + .1 * db);
       if (change >= 29) {
         strength[pixel] = 1;
         changed++;
+        boardChanges += inside[pixel];
       } else if (change >= 12) {
         strength[pixel] = 2;
         weak++;
       }
     }
-    if (changed < minChange || changed > active.length * 0.095) return null;
+    if (changed < minChange || boardChanges > boardArea * .22) return null;
     // Weak pixels can join a strongly changed dart. Ignore them when a large part of
     // the board changed slightly, as happens with movement or uneven lighting.
-    const includeWeak = weak < active.length * .12;
+    const includeWeak = weak < active.length * .125;
     const included = value => value === 1 || (includeWeak && value === 2);
     for (const pixel of active) {
       if (!included(strength[pixel])) continue;
@@ -287,7 +364,7 @@ export function createDetector({ width, height, data: before }, calibration, cam
       }
     }
 
-    let best = null;
+    const candidates = [];
     for (const start of active) {
       if (grown[start] !== 1) continue;
       const points = [];
@@ -312,9 +389,9 @@ export function createDetector({ width, height, data: before }, calibration, cam
       }
       if (seeds < minChange || seeds < points.length * .27) continue;
       const candidate = describe(points);
-      if (candidate && candidate.density <= calibration.radius * 0.21
-        && (!best || candidate.rank > best.rank)) best = candidate;
+      if (candidate && candidate.density <= calibration.radius * 0.21) candidates.push(candidate);
     }
-    return best;
+    candidates.sort((a, b) => b.rank - a.rank);
+    return all ? candidates : candidates[0] ?? null;
   };
 }
