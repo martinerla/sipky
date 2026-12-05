@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#111a16">
   <meta name="description" content="Trénink šipek s rozpoznáváním zásahu kamerou telefonu.">
   <title>Na terč · Šipky s kamerou</title>
-  <link rel="stylesheet" href="./styles.css">
-  <script type="module" src="./app.js?v=3"></script>
+  <link rel="stylesheet" href="./styles.css?v=4">
+  <script type="module" src="./app.js?v=4"></script>
 </head>
 <body>
   <header class="masthead">
@@ -46,6 +46,28 @@
             <span id="result-label"></span>
             <span><strong id="result-points"></strong> b.</span>
           </div>
+          <p id="original-result" class="hint" hidden></p>
+          <form id="score-editor" class="score-editor" hidden>
+            <label for="true-field">Skutečný zásah</label>
+            <div class="score-fields">
+              <select id="true-field" aria-label="Skutečné pole" required>
+                <option value="">Vyber pole</option>
+                <optgroup id="number-fields" label="Číslovaná pole"></optgroup>
+                <option value="bull">Bull · 50</option>
+                <option value="outer">Vnější střed · 25</option>
+                <option value="miss">Mimo / odraz · 0</option>
+                <option value="points">Jen počet bodů</option>
+              </select>
+              <select id="true-multiplier" aria-label="Násobek" hidden>
+                <option value="1">Jednoduché</option>
+                <option value="2">Dvojité</option>
+                <option value="3">Trojité</option>
+              </select>
+              <input id="true-points" type="number" min="0" max="60" step="1" inputmode="numeric" placeholder="Body" aria-label="Skutečný počet bodů" hidden>
+            </div>
+            <p id="score-error" class="score-error" role="status" hidden></p>
+            <button type="submit">Použít opravu</button>
+          </form>
           <div id="camera-settings" class="settings" hidden>
             <label for="side">Telefon je při pohledu na terč</label>
             <select id="side">
@@ -63,6 +85,7 @@
             <button type="button" id="remove-demo" hidden>Vyjmout šipky</button>
             <button type="button" id="evaluate" hidden>Vyhodnotit teď</button>
             <button type="button" class="primary" id="accept" hidden>Zapsat body</button>
+            <button type="button" id="edit-score" aria-expanded="false" aria-controls="score-editor" hidden>Opravit skóre</button>
             <button type="button" id="miss" hidden>Mimo / odraz</button>
             <button type="button" id="cancel" hidden>Zrušit</button>
             <button type="button" id="stop" hidden>Ukončit kameru</button>
@@ -79,6 +102,17 @@
           <ol id="history" reversed hidden></ol>
           <button type="button" id="undo" hidden>Vrátit poslední hod</button>
         </div>
+        <section class="log-tools" aria-labelledby="log-title">
+          <h3 id="log-title">Testovací záznamy</h3>
+          <label class="log-toggle"><input id="log-enabled" type="checkbox" disabled> Ukládat hody z kamery</label>
+          <p class="hint">Ke každému potvrzenému hodu uloží předchozí a nový snímek, odhad a výsledek. Záznamy zůstávají v tomto prohlížeči.</p>
+          <p id="log-status" class="log-status" role="status"></p>
+          <div class="actions">
+            <button id="log-download" type="button" disabled>Stáhnout záznamy (.zip)</button>
+            <button id="log-clear" type="button" disabled>Smazat záznamy</button>
+          </div>
+          <a id="log-file" class="log-file" hidden>Stáhnout připravený ZIP</a>
+        </section>
       </aside>
     </div>
 

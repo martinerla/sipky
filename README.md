@@ -19,6 +19,14 @@ Přesný postup je v [nápovědě GitHubu](https://docs.github.com/en/pages/gett
 
 Bez kamery funguje **Vyzkoušet ukázku**. Zpracovává kreslený terč stejným rozpoznáváním jako kamera. Ukázka má vlastní skóre.
 
+## Záznamy pro ladění
+
+1. Před hodem zapni **Testovací záznamy → Ukládat hody z kamery**.
+2. Když návrh sedí, klepni na **Sedí · zapsat body**. Při chybě klepni na skutečný hrot nebo vyber **Opravit skóre**, zadej pole či počet bodů a nakonec klepni na **Zapsat opravu**. Pokud aplikace hrot nenajde, pomůže **Vyhodnotit teď** a **Zadat skóre**.
+3. Klepni na **Stáhnout záznamy (.zip)** a pošli soubor k analýze. Obsahuje dvojici snímků každého uloženého hodu a soubor `zaznamy.json` s odhadem aplikace a ručně potvrzeným výsledkem. Klepnutí na skutečný hrot navíc zaznamená jeho polohu v obrazu.
+
+Záznamy zůstávají v prohlížeči a žádný server je nepřebírá. **Vrátit poslední hod** odebere i jeho testovací záznam. Pokud chceš uvolnit místo, balíček si nejdřív stáhni a potom použij **Smazat záznamy**.
+
 Prototyp počítá součet potvrzených hodů v aktuální relaci. Při menším pohybu kamery zkusí srovnat oba záběry podle drátků a dalších detailů. Pokud srovnání nedokáže ověřit, výsledek nepřiřadí a požádá o nové zaměření. U černé špičky aplikace sleduje osu šipky a porovnává špičku s okolním stínem. Pevný držák, rovnoměrné světlo a vždy jedna šipka mezi záběry zlepšují přesnost. Pokud hrot splývá s černým polem nebo se schovává za jinou šipkou, zkontroluj návrh před potvrzením.
 
 Rozměry bodovacích kruhů vycházejí z [pravidel World Darts Federation](https://site.dartswdf.com/wp-content/uploads/2020/05/2018-02-28_WDF_Playing_and_Tournament_Rules_rev20.pdf#page=6).

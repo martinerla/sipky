@@ -2,6 +2,7 @@ import { createDetector, project, rings, scoreAt, sectors } from './detection.js
 import { aimAtTwenty, scanBoard } from './board-scan.js?v=3';
 import { alignFrame, createBoardTracker, moveCalibration } from './board-motion.js?v=3';
 import { createDemo } from './demo.js?v=3';
+import { initShotLog } from './shot-log.js?v=4';
 
 const byId = id => document.getElementById(id);
 const canvas = byId('canvas');
@@ -11,6 +12,14 @@ const grab = raw.getContext('2d', { willReadFrequently: true });
 const video = byId('video');
 const histories = { camera: [], demo: [] };
 const noScore = { label: 'Mimo / odraz', points: 0 };
+const log = initShotLog(byId);
+const legalPoints = new Set([0, 25, 50]);
+for (let number = 1; number <= 20; number++) {
+  const option = document.createElement('option');
+  option.value = option.textContent = String(number);
+  byId('number-fields').append(option);
+  for (const multiplier of [1, 2, 3]) legalPoints.add(number * multiplier);
+}
 
 let state = 'idle';
 let mode = 'camera';
@@ -26,6 +35,7 @@ let baselineDetector = null;
 let scanCalibration = null;
 let scanTracker = null;
 let shotReference = null;
+let shotDetails = null;
 let shotTracker = null;
 let alternateView = null;
 let alignmentMisses = 0;
@@ -44,8 +54,10 @@ function feedback(title, description) {
 
 function updateControls() {
   const running = Boolean(stream || demo);
-  const canPick = state === 'orienting' || state === 'review';
+  const canPick = state === 'orienting' || (state === 'review' && Boolean(review?.calibration));
   const watching = state === 'armed' || state === 'arming';
+  const reviewing = state === 'review';
+  log.setShooting(watching || reviewing);
   byId('mode').textContent = demo ? 'Ukázka bez kamery' : stream ? 'Zadní kamera' : 'Kamera vypnutá';
   byId('placeholder').hidden = running && raw.width >= 2;
   canvas.hidden = !running || raw.width < 2;
@@ -66,8 +78,14 @@ function updateControls() {
   byId('cancel').textContent = state === 'review' ? 'Zahodit hod' : 'Zrušit';
   byId('stop').hidden = !running;
   byId('stop').textContent = demo ? 'Ukončit ukázku' : 'Ukončit kameru';
-  byId('accept').hidden = state !== 'review' || !review?.score;
-  byId('result').hidden = state !== 'review' || !review?.score;
+  byId('accept').hidden = !reviewing || !review?.score || review.editing;
+  byId('accept').textContent = review?.manual || review?.override ? 'Zapsat opravu' : 'Sedí · zapsat body';
+  byId('result').hidden = !reviewing || !review?.score;
+  byId('edit-score').hidden = !reviewing;
+  byId('edit-score').textContent = review?.editing ? 'Zavřít opravu' : review?.score ? 'Opravit skóre' : 'Zadat skóre';
+  byId('edit-score').setAttribute('aria-expanded', String(Boolean(review?.editing)));
+  byId('score-editor').hidden = !reviewing || !review?.editing;
+  byId('original-result').hidden = !reviewing || !review?.estimate || !(review.manual || review.override || review.editing);
 }
 
 function updateHistory() {
@@ -110,6 +128,7 @@ function drawInput() {
       scanCalibration = null;
       scanTracker = null;
       shotReference = null;
+      shotDetails = null;
       shotTracker = null;
       alternateView = null;
       state = 'setup';
@@ -229,6 +248,7 @@ function stop(message, detail) {
   scanCalibration = null;
   scanTracker = null;
   shotReference = null;
+  shotDetails = null;
   shotTracker = null;
   alternateView = null;
   alignmentMisses = 0;
@@ -286,6 +306,7 @@ function ready(title, hint) {
   previousScan = null;
   baselineDetector = null;
   shotReference = null;
+  shotDetails = null;
   shotTracker = null;
   alternateView = null;
   alignmentMisses = 0;
@@ -356,9 +377,11 @@ function mark(point) {
     scanTracker = createBoardTracker(frame(), oriented);
     ready('Terč je zaměřený', 'Čísla v obraze by měla sedět s terčem. Před hodem stiskni Připravit hod.');
     paint();
-  } else if (state === 'review') {
+  } else if (state === 'review' && review.calibration) {
     review.point = point;
     review.manual = true;
+    review.override = null;
+    review.editing = false;
     renderReview();
   }
 }
@@ -386,6 +409,12 @@ function arm() {
     calibration = moveCalibration(scanCalibration, placement);
     shotTracker = createBoardTracker(shotReference, calibration);
   }
+  shotDetails = !demo && log.enabled ? {
+    appVersion: '4',
+    preparedAt: new Date().toISOString(),
+    cameraSide: byId('side').value,
+    beforeToBoard: calibration.toBoard,
+  } : null;
   baselineDetector = createDetector(shotReference, calibration, demo ? 'left' : byId('side').value);
   previousPoint = null;
   alignmentMisses = 0;
@@ -398,30 +427,49 @@ function arm() {
 }
 
 function renderReview() {
-  if (!review.point) {
-    feedback(review.multiple ? 'Vidím více změn v obraze' : 'Hrot se nepodařilo rozpoznat',
-      'Klepni přímo na hrot šipky, kterou chceš započítat. Příště hoď vždy jen jednu šipku na připravený záběr.');
+  const pointScore = review.point && review.calibration
+    ? scoreAt(project(review.calibration.toBoard, review.point.x, review.point.y)) : null;
+  review.score = review.override ?? pointScore;
+  review.warn = !review.override && Boolean(pointScore?.nearWire || (!review.manual && review.estimate?.uncertain));
+  if (review.override) {
+    feedback('Upravené skóre', 'Zkontroluj počet bodů a zapiš opravu.');
+  } else if (!pointScore) {
+    if (!review.calibration) feedback('Terč se posunul v obraze', 'Zadej skutečné skóre pro test. Potom bude potřeba terč znovu naskenovat.');
+    else feedback(review.multiple ? 'Vidím více změn v obraze' : 'Hrot se nepodařilo rozpoznat',
+      'Klepni na skutečný hrot nebo použij Zadat skóre.');
   } else {
-    const p = review.point;
-    review.score = scoreAt(project(review.calibration.toBoard, p.x, p.y));
-    review.warn = review.score.nearWire || (!review.manual && review.uncertain);
     feedback(review.manual ? 'Upravený zásah' : 'Zkontroluj navržený zásah',
-      review.score.nearWire
+      pointScore.nearWire
         ? 'Značka je u drátku. Zkontroluj, na které straně se šipka skutečně zapíchla.'
-        : !review.manual && review.uncertain
+        : !review.manual && review.estimate?.uncertain
           ? 'Poloha hrotu je nejistá. Ověř ji na snímku nebo značku přesuň klepnutím.'
-        : 'Klepnutím do obrazu můžeš značku přesunout přímo na hrot.');
+          : 'Pokud značka nesedí, přesuň ji klepnutím nebo oprav skóre.');
+  }
+  if (review.score) {
     byId('result-label').textContent = review.score.label;
     byId('result-points').textContent = review.score.points;
     byId('result').classList.toggle('warn', review.warn);
+  }
+  if (review.estimate) {
+    byId('original-result').textContent = 'Původní odhad · ' + review.estimate.field + ' · ' + review.estimate.points + ' b.';
   }
   updateControls();
   paint();
 }
 
-function startReview({ candidate, board, multiple }) {
+function startReview({ candidate, board, multiple, motion }) {
   state = 'review';
-  review = { point: candidate?.point, uncertain: candidate?.uncertain, calibration: board, multiple, manual: false };
+  let estimate = null;
+  if (candidate) {
+    const tipMm = project(board.toBoard, candidate.point.x, candidate.point.y);
+    const score = scoreAt(tipMm);
+    estimate = { field: score.label, points: score.points, tipPx: candidate.point, tipMm,
+      nearWire: score.nearWire, uncertain: candidate.uncertain };
+  }
+  review = { point: candidate?.point, estimate, calibration: board, multiple, motion, manual: false, editing: false,
+    capturedAt: new Date().toISOString() };
+  byId('score-editor').reset();
+  updateScoreFields();
   renderReview();
 }
 
@@ -429,6 +477,10 @@ function resetMovedCamera() {
   calibration = null;
   scanCalibration = null;
   scanTracker = null;
+  if (state === 'armed' && shotDetails) {
+    startReview({ board: null, motion: { status: 'failed' } });
+    return;
+  }
   ready('Terč se posunul v obraze', 'Zkontroluj, že je celý terč v záběru, zafixuj telefon a zvol Skenovat terč.');
 }
 
@@ -455,17 +507,18 @@ function compareShot(allowScan) {
   const transform = shotTracker(current, allowScan);
   if (!transform) return null;
   const board = moveCalibration(calibration, transform);
+  const motion = { status: 'matched', movedPx: transform.movement, errorPx: transform.error };
   const aligned = alignFrame(current, shotReference, transform);
   let candidates = baselineDetector(aligned, true) ?? [];
   const inCameraPixels = !candidates.length && transform.movement > .22;
   if (inCameraPixels) candidates = compareInCameraPixels(current, board, transform);
   const [candidate, second] = candidates;
-  if (!candidate) return { board };
+  if (!candidate) return { board, motion };
   const multiple = second && second.rank >= candidate.rank * .67
     && Math.hypot(candidate.point.x - second.point.x, candidate.point.y - second.point.y) > calibration.radius * .16;
-  if (multiple) return { board, multiple: true };
-  if (inCameraPixels) return { board, candidate };
-  return { board, candidate: { ...candidate, point: project(transform.toFrame, candidate.point.x, candidate.point.y) } };
+  if (multiple) return { board, motion, multiple: true };
+  if (inCameraPixels) return { board, motion, candidate };
+  return { board, motion, candidate: { ...candidate, point: project(transform.toFrame, candidate.point.x, candidate.point.y) } };
 }
 
 function watch(now) {
@@ -488,12 +541,79 @@ function watch(now) {
   previousPoint = { position, multiple };
 }
 
-function record(score) {
-  histories[mode].push(score);
+function record(score, method) {
+  let savedId;
+  if (shotDetails) {
+    const after = frame();
+    const estimate = review?.estimate ?? null;
+    const tipPx = method !== 'miss' && (review?.manual || method === 'confirmed') ? review.point : null;
+    const imageMap = review?.calibration?.toBoard;
+    const field = method === 'points' ? null : score.label;
+    const outcome = !estimate ? 'provided' : method === 'confirmed' ? 'confirmed' : 'corrected';
+    savedId = log.save(shotReference, after, {
+      ...shotDetails,
+      capturedAt: review?.capturedAt ?? new Date().toISOString(),
+      recordedAt: new Date().toISOString(),
+      images: {
+        before: { width: shotReference.width, height: shotReference.height },
+        after: { width: after.width, height: after.height },
+      },
+      afterToBoard: imageMap ?? null,
+      motion: review?.motion ?? null,
+      evaluation: estimate ? 'found' : review?.multiple ? 'ambiguous' : review?.motion?.status === 'failed' ? 'moved' : 'no-estimate',
+      estimate,
+      actual: {
+        field, points: score.points, method, tipPx,
+        tipMm: tipPx && imageMap ? project(imageMap, tipPx.x, tipPx.y) : null,
+        pointSource: tipPx ? review.manual ? 'user-marked' : 'confirmed-estimate' : null,
+      },
+      outcome,
+      scoreMatches: estimate ? estimate.points === score.points : null,
+      fieldMatches: estimate && field !== null
+        ? estimate.field === field || (estimate.points === 0 && score.points === 0) : null,
+    });
+  }
+  histories[mode].push({ ...score, savedId });
   updateHistory();
   ready('Zapsáno · ' + score.label + ' · ' + score.points + ' b.', demo?.count >= 3
     ? 'Tři šipky jsou v terči. Vyjmi je a můžeš pokračovat.'
-    : 'Až budeš chtít házet další šipku, stiskni Připravit hod.');
+    : calibration ? 'Až budeš chtít házet další šipku, stiskni Připravit hod.' : 'Před dalším hodem zvol Skenovat terč.');
+}
+
+function updateScoreFields() {
+  const selected = byId('true-field').value;
+  byId('true-multiplier').hidden = !/^\d+$/.test(selected);
+  byId('true-points').hidden = selected !== 'points';
+  byId('score-error').hidden = true;
+}
+
+function applyScoreCorrection(event) {
+  event.preventDefault();
+  if (state !== 'review' || !review.editing) return;
+  const field = byId('true-field').value;
+  const input = byId('true-points');
+  let score;
+  if (field === 'points') {
+    if (input.value.trim() && legalPoints.has(Number(input.value))) score = { label: 'Ruční skóre', points: Number(input.value) };
+  } else if (field === 'bull') score = { label: 'Bull', points: 50 };
+  else if (field === 'outer') score = { label: 'Vnější střed', points: 25 };
+  else if (field === 'miss') score = noScore;
+  else {
+    const number = Number(field);
+    const multiplier = Number(byId('true-multiplier').value);
+    if (Number.isInteger(number) && number >= 1 && number <= 20 && [1, 2, 3].includes(multiplier)) {
+      score = { label: ['', '', 'D', 'T'][multiplier] + number, points: number * multiplier };
+    }
+  }
+  if (!score) {
+    byId('score-error').textContent = field === 'points' ? 'Zadej platný počet bodů za jedinou šipku.' : 'Vyber skutečné pole.';
+    byId('score-error').hidden = false;
+    return;
+  }
+  review.override = score;
+  review.overrideMethod = field === 'points' ? 'points' : field === 'miss' ? 'miss' : 'field';
+  review.editing = false;
+  renderReview();
 }
 
 function tick(now) {
@@ -514,7 +634,7 @@ canvas.addEventListener('click', event => {
     y: (event.clientY - rect.top) * canvas.height / rect.height });
 });
 canvas.addEventListener('keydown', event => {
-  if (state !== 'orienting' && state !== 'review') return;
+  if (state !== 'orienting' && (state !== 'review' || !review.calibration)) return;
   const directions = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
   if (event.key === 'Enter' && keyboardPoint) {
     event.preventDefault();
@@ -556,14 +676,26 @@ byId('evaluate').addEventListener('click', () => {
   else resetMovedCamera();
 });
 byId('accept').addEventListener('click', () => {
-  if (review?.score) {
+  if (review?.score && !review.editing) {
     calibration = review.calibration;
-    record(review.score);
+    record(review.score, review.override ? review.overrideMethod : review.manual ? 'tap' : 'confirmed');
   }
 });
-byId('miss').addEventListener('click', () => record(noScore));
+byId('edit-score').addEventListener('click', () => {
+  if (state !== 'review') return;
+  review.editing = !review.editing;
+  renderReview();
+});
+byId('true-field').addEventListener('change', updateScoreFields);
+byId('score-editor').addEventListener('submit', applyScoreCorrection);
+byId('miss').addEventListener('click', () => {
+  if (state === 'review') calibration = review.calibration;
+  if (state === 'armed') drawInput();
+  if (state === 'armed' || state === 'review') record(noScore, 'miss');
+});
 byId('undo').addEventListener('click', () => {
-  histories[mode].pop();
+  const removed = histories[mode].pop();
+  if (removed?.savedId) void log.remove(removed.savedId);
   updateHistory();
 });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) void keepScreenOn(); });

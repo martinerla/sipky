@@ -13,8 +13,8 @@
 *, *::before, *::after { box-sizing: border-box; }
 [hidden] { display: none !important; }
 body { margin: 0; background: var(--paper); color: var(--ink); }
-body, button, select { font-family: system-ui, sans-serif; }
-button, select { font-size: 1rem; }
+body, button, select, input { font-family: system-ui, sans-serif; }
+button, select, input { font-size: 1rem; }
 h1, h2, h3, p { margin: 0; }
 .masthead, main { max-width: 76rem; margin-inline: auto; padding-inline: clamp(1rem, 3.6vw, 3rem); }
 .masthead {
@@ -57,14 +57,14 @@ h2 { font-size: 1.0625rem; }
 .reticle i:nth-child(3) { inset: 44%; border: 0; background: var(--lime); z-index: 1; }
 #canvas { display: block; width: auto; height: auto; max-width: 100%; max-height: min(57vh, 37rem); }
 #canvas.pick { cursor: crosshair; }
-.controls, .score-footer { padding: .9rem 1rem 1rem; }
+.controls, .score-footer, .log-tools { padding: .9rem 1rem 1rem; }
 .status-title { font-weight: 750; }
 .hint, #empty { color: var(--muted); }
 .hint { margin-top: .2rem; }
 .settings { display: flex; align-items: center; flex-wrap: wrap; gap: .45rem .7rem; margin-top: .9rem; }
 .settings label { color: var(--muted); }
 .actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .85rem; }
-button, select {
+button, select, input[type="number"] {
   padding: .6rem .8rem;
   min-height: 2.75rem;
   border: 1px solid #607367;
@@ -91,6 +91,16 @@ button:not(:disabled):hover { filter: brightness(1.1); }
   font-weight: 700;
 }
 .result.warn { border-color: #927a4a; color: var(--amber); background: #352e21; }
+.score-editor { margin-top: .75rem; padding: .7rem; border: 1px solid var(--line); border-radius: .6rem; }
+.score-fields { display: flex; flex-wrap: wrap; gap: .45rem; margin: .4rem 0 .6rem; }
+.score-fields :is(select, input) { max-width: 100%; }
+.score-fields input { width: 7rem; }
+.score-error { color: var(--amber); margin-bottom: .45rem; }
+.log-tools { border-top: 1px solid var(--line); }
+.log-toggle { display: flex; gap: .55rem; align-items: center; margin: .48rem 0; min-height: 2rem; }
+.log-toggle input { width: 1.15rem; height: 1.15rem; accent-color: var(--lime); }
+.log-status { margin-top: .45rem; }
+.log-file { display: inline-block; margin-top: .55rem; color: var(--lime); }
 .tally { padding: .2rem 1rem .85rem; border-bottom: 1px solid var(--line); }
 .tally output { display: block; font-size: clamp(3rem, 8vw, 5rem); line-height: 1; color: var(--lime); font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: -.065em; }
 .tally span { color: var(--muted); }
@@ -108,6 +118,6 @@ h3 { font-size: 1rem; }
   .workspace { grid-template-columns: minmax(0, 1fr); gap: .8rem; }
   .masthead { min-height: 3.25rem; }
   .intro p { max-width: 28rem; }
-  .controls, .score-footer, .panel-header { padding-inline: .75rem; }
+  .controls, .score-footer, .log-tools, .panel-header { padding-inline: .75rem; }
   .tally { display: flex; gap: .6rem; align-items: baseline; padding-inline: .75rem; }
 }
