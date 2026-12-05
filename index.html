@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="cs">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#111a16">
+  <meta name="description" content="Trénink šipek s rozpoznáváním zásahu kamerou telefonu.">
+  <title>Na terč · Šipky s kamerou</title>
+  <link rel="stylesheet" href="./styles.css">
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+  <header class="masthead">
+    <div class="wordmark"><span class="brand-mark" aria-hidden="true"></span>NA TERČ</div>
+    <span class="tag">Domácí trénink</span>
+  </header>
+
+  <main>
+    <div class="intro">
+      <h1>Šipky s kamerou</h1>
+      <p>Nech telefon sledovat terč a zkontroluj, kam šipka dopadla.</p>
+    </div>
+
+    <div class="workspace">
+      <section class="capture panel" aria-labelledby="camera-title">
+        <div class="panel-header">
+          <h2 id="camera-title">Terč</h2>
+          <span id="mode" class="mode">Kamera vypnutá</span>
+        </div>
+
+        <div class="view">
+          <div id="placeholder">
+            <div class="reticle" aria-hidden="true"><i></i><i></i><i></i></div>
+            <p>Celý terč v záběru</p>
+          </div>
+          <video id="video" muted playsinline hidden></video>
+          <canvas id="canvas" aria-label="Obraz terče. Pokud vybíráš bod, klepni přímo do snímku nebo pohybuj kurzorem pomocí šipek a potvrď klávesou Enter." tabindex="-1" hidden></canvas>
+        </div>
+
+        <div class="controls">
+          <div id="feedback" aria-live="polite">
+            <p id="status-title" class="status-title">Začni zapnutím kamery</p>
+            <p id="hint" class="hint">Telefon upevni trochu ze strany, mimo dráhu hodu. Na záběru musí být celý terč.</p>
+          </div>
+          <div id="result" class="result" hidden>
+            <span id="result-label"></span>
+            <span><strong id="result-points"></strong> b.</span>
+          </div>
+          <div id="camera-settings" class="settings" hidden>
+            <label for="side">Telefon je při pohledu na terč</label>
+            <select id="side">
+              <option value="left">Mírně zleva</option>
+              <option value="right">Mírně zprava</option>
+            </select>
+          </div>
+          <div class="actions">
+            <button type="button" class="primary" id="start">Zapnout kameru</button>
+            <button type="button" id="demo">Vyzkoušet ukázku</button>
+            <button type="button" class="primary" id="calibrate" hidden>Zaměřit terč</button>
+            <button type="button" class="primary" id="arm" hidden>Připravit hod</button>
+            <button type="button" class="primary" id="throw-demo" hidden>Simulovat hod</button>
+            <button type="button" id="remove-demo" hidden>Vyjmout šipky</button>
+            <button type="button" id="evaluate" hidden>Vyhodnotit teď</button>
+            <button type="button" class="primary" id="accept" hidden>Zapsat body</button>
+            <button type="button" id="miss" hidden>Mimo / odraz</button>
+            <button type="button" id="back-point" hidden>Vrátit bod</button>
+            <button type="button" id="cancel" hidden>Zrušit</button>
+            <button type="button" id="stop" hidden>Ukončit kameru</button>
+          </div>
+        </div>
+      </section>
+
+      <aside class="score panel" aria-labelledby="score-title">
+        <div class="panel-header"><h2 id="score-title">Skóre tréninku</h2></div>
+        <div class="tally"><output id="total" aria-live="polite">0</output><span>bodů celkem</span></div>
+        <div class="score-footer">
+          <h3>Zapsané hody</h3>
+          <p id="empty">Tady se zobrazí potvrzené hody.</p>
+          <ol id="history" reversed hidden></ol>
+          <button type="button" id="undo" hidden>Vrátit poslední hod</button>
+        </div>
+      </aside>
+    </div>
+
+    <details class="help">
+      <summary>Tipy pro přesnější rozpoznání</summary>
+      <ul>
+        <li>Použij klasický terč, pevný držák a rovnoměrné světlo. Terč by měl vyplnit většinu záběru.</li>
+        <li>Házej po jedné šipce. Když šipka zakryje jinou, zkontroluj polohu hrotu ručně.</li>
+        <li>Při zaměřování klepej na vnější drátek dvojitého prstence, uprostřed označeného výseku.</li>
+        <li>Po posunutí telefonu znovu zaměř terč. Pro přístup ke kameře otevři stránku přes HTTPS.</li>
+      </ul>
+      <p>Snímky se zpracovávají v telefonu a nikam se neposílají.</p>
+    </details>
+  </main>
+</body>
+</html>
