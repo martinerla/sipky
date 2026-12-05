@@ -2,7 +2,7 @@ import { createDetector, project, rings, scoreAt, sectors } from './detection.js
 import { aimAtTwenty, scanBoard } from './board-scan.js?v=3';
 import { alignFrame, createBoardTracker, moveCalibration } from './board-motion.js?v=3';
 import { createDemo } from './demo.js?v=3';
-import { initShotLog } from './shot-log.js?v=4';
+import { initShotLog } from './shot-log.js?v=5';
 
 const byId = id => document.getElementById(id);
 const canvas = byId('canvas');
@@ -410,7 +410,7 @@ function arm() {
     shotTracker = createBoardTracker(shotReference, calibration);
   }
   shotDetails = !demo && log.enabled ? {
-    appVersion: '4',
+    appVersion: '5',
     preparedAt: new Date().toISOString(),
     cameraSide: byId('side').value,
     beforeToBoard: calibration.toBoard,

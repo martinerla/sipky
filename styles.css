@@ -64,7 +64,7 @@ h2 { font-size: 1.0625rem; }
 .settings { display: flex; align-items: center; flex-wrap: wrap; gap: .45rem .7rem; margin-top: .9rem; }
 .settings label { color: var(--muted); }
 .actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .85rem; }
-button, select, input[type="number"] {
+button, select, input[type="number"], input[type="password"] {
   padding: .6rem .8rem;
   min-height: 2.75rem;
   border: 1px solid #607367;
@@ -101,6 +101,11 @@ button:not(:disabled):hover { filter: brightness(1.1); }
 .log-toggle input { width: 1.15rem; height: 1.15rem; accent-color: var(--lime); }
 .log-status { margin-top: .45rem; }
 .log-file { display: inline-block; margin-top: .55rem; color: var(--lime); }
+.github-log { margin-top: .75rem; border-top: 1px solid var(--line); padding-top: .65rem; }
+.github-log summary { cursor: pointer; font-weight: 650; }
+.github-log label { display: block; margin-top: .6rem; }
+.github-log input { width: 100%; margin-top: .25rem; }
+.github-log a { color: var(--lime); }
 .tally { padding: .2rem 1rem .85rem; border-bottom: 1px solid var(--line); }
 .tally output { display: block; font-size: clamp(3rem, 8vw, 5rem); line-height: 1; color: var(--lime); font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: -.065em; }
 .tally span { color: var(--muted); }

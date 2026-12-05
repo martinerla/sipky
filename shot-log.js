@@ -1,3 +1,5 @@
+import { connectPrivateLog, GitHubUploadError, splitLogBatches, uploadLogArchive } from './github-log.js?v=5';
+
 const storeName = 'shots';
 let database;
 
@@ -51,8 +53,8 @@ function crc32(data) {
   return (value ^ 0xffffffff) >>> 0;
 }
 
-export async function makeLogArchive(shots) {
-  const manifest = { format: 'na-terc-test-log', version: 1, exportedAt: new Date().toISOString(), shots: [] };
+export async function makeLogArchive(shots, exportedAt = new Date().toISOString()) {
+  const manifest = { format: 'na-terc-test-log', version: 1, exportedAt, shots: [] };
   const entries = [];
   for (const { id, before, after, details } of shots) {
     const path = 'hody/' + String(id).padStart(4, '0');
@@ -117,6 +119,10 @@ export function initShotLog(byId) {
   const clear = byId('log-clear');
   const status = byId('log-status');
   const file = byId('log-file');
+  const upload = byId('github-upload');
+  const tokenInput = byId('github-token');
+  const githubStatus = byId('github-status');
+  window.addEventListener('pagehide', () => { tokenInput.value = ''; });
   let downloadUrl;
   let count = 0, pending = 0, available = false, shooting = false;
   let queue = Promise.resolve();
@@ -125,6 +131,7 @@ export function initShotLog(byId) {
     enabled.disabled = !available || shooting;
     download.disabled = !available || !count || Boolean(pending);
     clear.disabled = download.disabled;
+    upload.disabled = download.disabled;
     status.textContent = message ?? (count ? 'Uložené hody: ' + count : 'Zatím žádné uložené hody.');
   }
 
@@ -164,10 +171,42 @@ export function initShotLog(byId) {
       resetExport();
       downloadUrl = URL.createObjectURL(archive);
       file.href = downloadUrl;
-      file.download = 'sipky-test-' + new Date().toISOString().slice(0, 10) + '.zip';
+      file.download = 'sipky-test-' + new Date().toISOString().slice(0, 19).replaceAll(':', '-') + '.zip';
       file.hidden = false;
       file.click();
     }, 'Připravuji balíček…', 'Balíček byl připraven ke stažení. Uložené hody: ' + count, 'Balíček se nepodařilo připravit.');
+  });
+  upload.addEventListener('click', () => {
+    const token = tokenInput.value.trim();
+    let sent = 0;
+    githubStatus.textContent = 'Připojuji se k soukromému repozitáři…';
+    void enqueue(async () => {
+      try {
+        const shots = (await transaction('readonly', store => store.getAll())).filter(shot => !shot.githubPath);
+        if (!shots.length) {
+          githubStatus.textContent = 'Všechny uložené hody už jsou na GitHubu.';
+          return;
+        }
+        const branch = await connectPrivateLog(token);
+        for (const batch of splitLogBatches(shots)) {
+          githubStatus.textContent = 'Odesílám hody na GitHub (' + sent + ' z ' + shots.length + ')…';
+          // A retry builds the same archive, so a connection lost after upload cannot duplicate it.
+          const at = batch.at(-1).details.recordedAt;
+          const archive = await makeLogArchive(batch, at);
+          const path = await uploadLogArchive(archive, token, branch, at);
+          await transaction('readwrite', store => {
+            let last;
+            for (const shot of batch) last = store.put({ ...shot, githubPath: path });
+            return last;
+          });
+          sent += batch.length;
+        }
+        githubStatus.textContent = 'Uloženo na GitHubu. Odeslané hody: ' + sent + '.';
+      } catch (error) {
+        const reason = error instanceof GitHubUploadError ? error.message : 'Přenos se nepodařilo dokončit. Místní záznamy zůstaly uložené.';
+        githubStatus.textContent = (sent ? 'Odeslané hody: ' + sent + '. ' : '') + reason;
+      }
+    }, 'Připravuji záznamy k odeslání…', undefined, 'Záznamy se nepodařilo připravit.');
   });
   clear.addEventListener('click', () => {
     if (!window.confirm('Smazat všechny testovací záznamy z tohoto prohlížeče?')) return;
@@ -211,3 +250,4 @@ export function initShotLog(byId) {
     },
   };
 }
+

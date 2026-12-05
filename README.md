@@ -25,7 +25,9 @@ Bez kamery funguje **Vyzkoušet ukázku**. Zpracovává kreslený terč stejným
 2. Když návrh sedí, klepni na **Sedí · zapsat body**. Při chybě klepni na skutečný hrot nebo vyber **Opravit skóre**, zadej pole či počet bodů a nakonec klepni na **Zapsat opravu**. Pokud aplikace hrot nenajde, pomůže **Vyhodnotit teď** a **Zadat skóre**.
 3. Klepni na **Stáhnout záznamy (.zip)** a pošli soubor k analýze. Obsahuje dvojici snímků každého uloženého hodu a soubor `zaznamy.json` s odhadem aplikace a ručně potvrzeným výsledkem. Klepnutí na skutečný hrot navíc zaznamená jeho polohu v obrazu.
 
-Záznamy zůstávají v prohlížeči a žádný server je nepřebírá. **Vrátit poslední hod** odebere i jeho testovací záznam. Pokud chceš uvolnit místo, balíček si nejdřív stáhni a potom použij **Smazat záznamy**.
+Záznamy se ukládají do prohlížeče. V sekci **Odeslat na GitHub** je můžeš ručně odeslat do soukromého repozitáře `martinerla/sipky-testy`. Pro přímé odeslání použij **jemně omezený osobní klíč** (fine-grained token) pouze pro `sipky-testy` s oprávněním **Contents: Read and write**. Klíč se zadává na otevřené stránce a aplikace ho neukládá. Bez klíče stáhni ZIP a nahraj ho do stejného repozitáře přes nabídku **Nahrát stažený ZIP přes GitHub**.
+
+Potvrzené přenosy aplikace eviduje, aby příště odeslala jen nové hody. **Vrátit poslední hod** nebo **Smazat záznamy** pracují s místními záznamy. Již odeslané soubory spravuješ přímo v soukromém repozitáři.
 
 Prototyp počítá součet potvrzených hodů v aktuální relaci. Při menším pohybu kamery zkusí srovnat oba záběry podle drátků a dalších detailů. Pokud srovnání nedokáže ověřit, výsledek nepřiřadí a požádá o nové zaměření. U černé špičky aplikace sleduje osu šipky a porovnává špičku s okolním stínem. Pevný držák, rovnoměrné světlo a vždy jedna šipka mezi záběry zlepšují přesnost. Pokud hrot splývá s černým polem nebo se schovává za jinou šipkou, zkontroluj návrh před potvrzením.
 

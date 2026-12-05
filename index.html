@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#111a16">
   <meta name="description" content="Trénink šipek s rozpoznáváním zásahu kamerou telefonu.">
   <title>Na terč · Šipky s kamerou</title>
-  <link rel="stylesheet" href="./styles.css?v=4">
-  <script type="module" src="./app.js?v=4"></script>
+  <link rel="stylesheet" href="./styles.css?v=5">
+  <script type="module" src="./app.js?v=5"></script>
 </head>
 <body>
   <header class="masthead">
@@ -105,13 +105,26 @@
         <section class="log-tools" aria-labelledby="log-title">
           <h3 id="log-title">Testovací záznamy</h3>
           <label class="log-toggle"><input id="log-enabled" type="checkbox" disabled> Ukládat hody z kamery</label>
-          <p class="hint">Ke každému potvrzenému hodu uloží předchozí a nový snímek, odhad a výsledek. Záznamy zůstávají v tomto prohlížeči.</p>
+          <p class="hint">Ke každému potvrzenému hodu uloží oba snímky, odhad a výsledek. Záznamy jsou v telefonu, dokud je sám neodešleš.</p>
           <p id="log-status" class="log-status" role="status"></p>
           <div class="actions">
             <button id="log-download" type="button" disabled>Stáhnout záznamy (.zip)</button>
             <button id="log-clear" type="button" disabled>Smazat záznamy</button>
           </div>
           <a id="log-file" class="log-file" hidden>Stáhnout připravený ZIP</a>
+          <details class="github-log">
+            <summary>Odeslat na GitHub</summary>
+            <p class="hint">Nové záznamy se odešlou do soukromého repozitáře <strong>sipky-testy</strong>.</p>
+            <label for="github-token">Omezený klíč pro sipky-testy</label>
+            <input id="github-token" type="password" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="github_pat_…">
+            <p class="hint"><a href="https://github.com/settings/personal-access-tokens/new?name=Sipky+testy&amp;target_name=martinerla&amp;expires_in=90&amp;contents=write" target="_blank" rel="noopener noreferrer">Vytvořit omezený klíč na GitHubu</a>. V části <strong>Only select repositories</strong> vyber jen <strong>sipky-testy</strong>. Klíč platí v otevřené stránce.</p>
+            <div class="actions">
+              <button id="github-upload" type="button" disabled>Nahrát nové záznamy</button>
+            </div>
+            <p id="github-status" class="log-status" role="status"></p>
+            <p><a href="https://github.com/martinerla/sipky-testy" target="_blank" rel="noopener noreferrer">Otevřít soukromé úložiště</a></p>
+            <p><a href="https://github.com/martinerla/sipky-testy/upload/main" target="_blank" rel="noopener noreferrer">Nahrát stažený ZIP přes GitHub</a></p>
+          </details>
         </section>
       </aside>
     </div>
@@ -125,7 +138,7 @@
         <li>U tmavých hrotů pomůže rovnoměrné světlo a záběr trochu ze strany. Na černém poli může hrot s terčem splývat.</li>
         <li>Malé posunutí záběru aplikace zkusí srovnat. Pokud se terč v obraze posune moc, znovu ho naskenuj.</li>
       </ul>
-      <p>Snímky se zpracovávají v telefonu a nikam se neposílají.</p>
+      <p>Snímky se zpracovávají v telefonu. Přenos na GitHub spustíš ručně v testovacích záznamech.</p>
     </details>
   </main>
 </body>
