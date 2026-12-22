@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#111a16">
   <meta name="description" content="Trénink šipek s rozpoznáváním zásahu kamerou telefonu.">
   <title>Na terč · Šipky s kamerou</title>
-  <link rel="stylesheet" href="./styles.css?v=5">
-  <script type="module" src="./app.js?v=5"></script>
+  <link rel="stylesheet" href="./styles.css?v=6">
+  <script type="module" src="./app.js?v=6"></script>
 </head>
 <body>
   <header class="masthead">
@@ -38,6 +38,11 @@
         </div>
 
         <div class="controls">
+          <div id="zoom-controls" hidden>
+            <label for="zoom">Přiblížení</label>
+            <input id="zoom" type="range" min="1" max="4" step="0.1" value="1">
+            <output id="zoom-value" for="zoom">1×</output>
+          </div>
           <div id="feedback" aria-live="polite">
             <p id="status-title" class="status-title">Začni zapnutím kamery</p>
             <p id="hint" class="hint">Telefon upevni trochu ze strany, mimo dráhu hodu. Na záběru musí být celý bodovaný kruh.</p>

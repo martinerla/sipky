@@ -10,6 +10,7 @@ const view = canvas.getContext('2d');
 const raw = document.createElement('canvas');
 const grab = raw.getContext('2d', { willReadFrequently: true });
 const video = byId('video');
+const zoomSlider = byId('zoom');
 const histories = { camera: [], demo: [] };
 const noScore = { label: 'Mimo / odraz', points: 0 };
 const log = initShotLog(byId);
@@ -24,6 +25,7 @@ for (let number = 1; number <= 20; number++) {
 let state = 'idle';
 let mode = 'camera';
 let stream = null;
+let cameraZoom = null;
 let demo = null;
 let calibration = null;
 let scannedBoard = null;
@@ -52,13 +54,20 @@ function feedback(title, description) {
   byId('hint').textContent = description;
 }
 
+function updateCameraLabel() {
+  const resolution = video.videoWidth ? ' · ' + video.videoWidth + ' × ' + video.videoHeight : '';
+  byId('mode').textContent = demo ? 'Ukázka bez kamery' : stream ? 'Zadní kamera' + resolution : 'Kamera vypnutá';
+}
+
 function updateControls() {
   const running = Boolean(stream || demo);
   const canPick = state === 'orienting' || (state === 'review' && Boolean(review?.calibration));
   const watching = state === 'armed' || state === 'arming';
   const reviewing = state === 'review';
   log.setShooting(watching || reviewing);
-  byId('mode').textContent = demo ? 'Ukázka bez kamery' : stream ? 'Zadní kamera' : 'Kamera vypnutá';
+  updateCameraLabel();
+  byId('zoom-controls').hidden = !cameraZoom;
+  zoomSlider.disabled = !cameraZoom || watching || reviewing;
   byId('placeholder').hidden = running && raw.width >= 2;
   canvas.hidden = !running || raw.width < 2;
   canvas.classList.toggle('pick', canPick);
@@ -108,6 +117,53 @@ function updateHistory() {
   }
 }
 
+function initZoom(track) {
+  const initial = track.getSettings?.().zoom;
+  const range = initial > 0 ? track.getCapabilities?.().zoom : null;
+  zoomSlider.value = '1';
+  byId('zoom-value').value = '1×';
+  cameraZoom = {
+    track, initial, range: range?.max > initial ? range : null,
+    requested: 1, crop: 1, busy: false,
+  };
+}
+
+async function changeZoom() {
+  const zoom = cameraZoom;
+  if (!zoom || zoomSlider.disabled) return;
+  zoom.requested = zoomSlider.valueAsNumber;
+  byId('zoom-value').value = zoom.requested.toLocaleString('cs-CZ') + '×';
+  if (state !== 'scanning') startBoardScan();
+  if (zoom.busy) return;
+
+  // Keep only the latest slider position while the camera is changing zoom.
+  zoom.busy = true;
+  let target;
+  do {
+    target = zoom.requested;
+    let applied = 1;
+    if (zoom.range) {
+      const { max, step } = zoom.range;
+      const desired = Math.min(max, target * zoom.initial);
+      const value = step > 0
+        ? zoom.initial + Math.floor((desired - zoom.initial) / step + 1e-6) * step
+        : desired;
+      try {
+        await zoom.track.applyConstraints({ advanced: [{ zoom: Math.min(max, value) }] });
+      } catch {
+        // Keep the option to zoom back out after a rejected increase.
+        if (zoom.track.getSettings().zoom === zoom.initial) zoom.range = null;
+      }
+      if (cameraZoom !== zoom) return;
+      applied = (zoom.track.getSettings().zoom || zoom.initial) / zoom.initial;
+    }
+    // Some browsers ignore the constraint or support only part of the range.
+    zoom.crop = Math.max(1, target / applied);
+  } while (target !== zoom.requested);
+  zoom.busy = false;
+  if (state === 'scanning') scheduleBoardScan();
+}
+
 function drawInput() {
   const input = demo?.image ?? video;
   const w = demo ? input.width : input.videoWidth;
@@ -136,7 +192,11 @@ function drawInput() {
     }
     updateControls();
   }
-  grab.drawImage(input, 0, 0, width, height);
+  const crop = cameraZoom?.crop ?? 1;
+  const sourceWidth = w / crop;
+  const sourceHeight = h / crop;
+  grab.drawImage(input, (w - sourceWidth) / 2, (h - sourceHeight) / 2,
+    sourceWidth, sourceHeight, 0, 0, width, height);
   return true;
 }
 
@@ -238,6 +298,7 @@ function stop(message, detail) {
   stream?.getTracks().forEach(track => track.stop());
   video.srcObject = null;
   stream = null;
+  cameraZoom = null;
   demo = null;
   raw.width = 1;
   raw.height = 1;
@@ -287,6 +348,7 @@ async function startCamera() {
     });
     await video.play();
     if (token !== inputToken) return;
+    initZoom(stream.getVideoTracks()[0]);
     state = 'setup';
     drawInput();
     startBoardScan();
@@ -333,16 +395,20 @@ function startBoardScan() {
   scanCalibration = null;
   scanTracker = null;
   scannedBoard = null;
-  previousScan = null;
   keyboardPoint = null;
-  nextBoardScan = performance.now() + 450;
-  scanDeadline = nextBoardScan + 5700;
+  scheduleBoardScan();
   feedback('Skenuji terč', 'Nech telefon v klidu. V záběru musí být střed i celý vnější červený a zelený prstenec.');
   updateControls();
 }
 
+function scheduleBoardScan() {
+  previousScan = null;
+  nextBoardScan = performance.now() + 450;
+  scanDeadline = nextBoardScan + 5700;
+}
+
 function scanLiveBoard(now) {
-  if (now < nextBoardScan) return;
+  if (cameraZoom?.busy || now < nextBoardScan) return;
   nextBoardScan = now + 380;
   const found = scanBoard(frame());
   if (found && previousScan) {
@@ -410,7 +476,9 @@ function arm() {
     shotTracker = createBoardTracker(shotReference, calibration);
   }
   shotDetails = !demo && log.enabled ? {
-    appVersion: '5',
+    appVersion: '6',
+    camera: { width: video.videoWidth, height: video.videoHeight,
+      zoom: cameraZoom.requested, digitalCrop: cameraZoom.crop },
     preparedAt: new Date().toISOString(),
     cameraSide: byId('side').value,
     beforeToBoard: calibration.toBoard,
@@ -651,6 +719,8 @@ canvas.addEventListener('keydown', event => {
   paint();
 });
 
+video.addEventListener('resize', updateCameraLabel);
+zoomSlider.addEventListener('input', changeZoom);
 byId('start').addEventListener('click', startCamera);
 byId('demo').addEventListener('click', startDemo);
 byId('stop').addEventListener('click', () => stop());

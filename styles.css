@@ -58,6 +58,14 @@ h2 { font-size: 1.0625rem; }
 #canvas { display: block; width: auto; height: auto; max-width: 100%; max-height: min(57vh, 37rem); }
 #canvas.pick { cursor: crosshair; }
 .controls, .score-footer, .log-tools { padding: .9rem 1rem 1rem; }
+#zoom-controls {
+  display: flex;
+  align-items: center;
+  gap: .75rem;
+  margin: -.35rem 0 .45rem;
+}
+#zoom { flex: 1; min-width: 0; height: 2.75rem; margin: 0; accent-color: var(--lime); }
+#zoom-value { min-width: 2.6rem; text-align: right; color: var(--lime); font-variant-numeric: tabular-nums; }
 .status-title { font-weight: 750; }
 .hint, #empty { color: var(--muted); }
 .hint { margin-top: .2rem; }
